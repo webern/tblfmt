@@ -1,0 +1,18 @@
+[package]
+name = "tblfmt"
+version = "0.1.0"
+edition = "2024"
+authors = ["Matthew James Briggs"]
+description = "A fast markdown table formatter"
+license = "MIT"
+repository = "https://github.com/webern/tblfmt"
+exclude = ["test-files/", ".ignore/", ".claude/"]
+readme = "README.md"
+
+[dependencies]
+anyhow = "1"
+argh = "0.1"
+comrak = "0.52"
+
+[dev-dependencies]
+tempfile = "3"
