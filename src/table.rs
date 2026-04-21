@@ -1,6 +1,7 @@
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use comrak::nodes::NodeValue;
-use comrak::{parse_document, Arena, Options};
+use comrak::{Arena, Options, parse_document};
+use unicode_width::UnicodeWidthStr;
 
 /// Format all markdown tables in the input, leaving everything else unchanged.
 pub fn format_tables(input: &str) -> Result<String> {
@@ -34,8 +35,8 @@ pub fn format_tables(input: &str) -> Result<String> {
         }
 
         // Copy non-table lines before this table.
-        for i in current_line..start {
-            result.push_str(lines[i]);
+        for line in lines.iter().take(start).skip(current_line) {
+            result.push_str(line);
             result.push('\n');
         }
 
@@ -48,8 +49,8 @@ pub fn format_tables(input: &str) -> Result<String> {
     }
 
     // Copy remaining lines after last table.
-    for i in current_line..lines.len() {
-        result.push_str(lines[i]);
+    for line in lines.iter().skip(current_line) {
+        result.push_str(line);
         result.push('\n');
     }
 
@@ -126,11 +127,11 @@ fn format_table(lines: &[&str]) -> Result<String> {
         row.truncate(num_cols);
     }
 
-    // Calculate max content width per column.
+    // Calculate max content width per column using display width, not byte length.
     let mut col_widths: Vec<usize> = vec![0; num_cols];
     for row in &rows {
         for (col, cell) in row.iter().enumerate() {
-            col_widths[col] = col_widths[col].max(cell.len());
+            col_widths[col] = col_widths[col].max(cell.width());
         }
     }
 
@@ -166,10 +167,10 @@ fn split_row(line: &str) -> Vec<String> {
     // Strip leading and trailing pipes.
     let inner = if trimmed.starts_with('|') && trimmed.ends_with('|') {
         &trimmed[1..trimmed.len() - 1]
-    } else if trimmed.starts_with('|') {
-        &trimmed[1..]
-    } else if trimmed.ends_with('|') {
-        &trimmed[..trimmed.len() - 1]
+    } else if let Some(s) = trimmed.strip_prefix('|') {
+        s
+    } else if let Some(s) = trimmed.strip_suffix('|') {
+        s
     } else {
         trimmed
     };
@@ -216,7 +217,7 @@ fn format_separator_row(widths: &[usize], alignments: &[Alignment]) -> String {
 }
 
 fn align_cell(content: &str, width: usize, alignment: Alignment) -> String {
-    let len = content.len();
+    let len = content.width();
     if len >= width {
         return content.to_string();
     }
@@ -226,7 +227,12 @@ fn align_cell(content: &str, width: usize, alignment: Alignment) -> String {
         Alignment::Center => {
             let left_pad = pad / 2;
             let right_pad = pad - left_pad;
-            format!("{}{}{}", " ".repeat(left_pad), content, " ".repeat(right_pad))
+            format!(
+                "{}{}{}",
+                " ".repeat(left_pad),
+                content,
+                " ".repeat(right_pad)
+            )
         }
         _ => format!("{}{}", content, " ".repeat(pad)),
     }
@@ -255,6 +261,44 @@ mod tests {
 |-------|-----|------|
 | Alice | 30  | NYC  |
 | Bob   | 25  | LA   |
+";
+        assert_eq!(format_tables(input).unwrap(), expected);
+    }
+
+    #[test]
+    fn multibyte_col_width_over_wide() {
+        // em dash in the widest cell makes col_widths use byte length (3) instead of display
+        // width (1), setting the column 2 units wider than needed and over-padding other cells.
+        let input = "\
+| A | Section |
+|---|---------|
+| x | Foo — Bar |
+| y | Baz |
+";
+        let expected = "\
+| A | Section   |
+|---|-----------|
+| x | Foo — Bar |
+| y | Baz       |
+";
+        assert_eq!(format_tables(input).unwrap(), expected);
+    }
+
+    #[test]
+    fn multibyte_cell_under_padded() {
+        // em dash in a non-widest cell is padded using byte length (3) instead of display
+        // width (1), producing 2 fewer trailing spaces than required.
+        let input = "\
+| Config | Issue |
+|--------|-------|
+| foo | [#1377] |
+| bar | — |
+";
+        let expected = "\
+| Config | Issue   |
+|--------|---------|
+| foo    | [#1377] |
+| bar    | —       |
 ";
         assert_eq!(format_tables(input).unwrap(), expected);
     }
