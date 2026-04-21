@@ -1,6 +1,6 @@
 [package]
 name = "tblfmt"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 authors = ["Matthew James Briggs"]
 description = "A fast markdown table formatter"
@@ -13,6 +13,7 @@ readme = "README.md"
 anyhow = "1"
 argh = "0.1"
 comrak = "0.52"
+unicode-width = "0.2"
 
 [dev-dependencies]
 tempfile = "3"
